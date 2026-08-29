@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>얼굴 가리개 · Face Cover</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/human/3.3.6/human.js"></script>
+<style>
+  :root{
+    --bg:#F6F3EC;
+    --ink:#17181A;
+    --teal:#0F6B5C;
+    --teal-dark:#0B4F45;
+    --yellow:#FFC94D;
+    --pink:#FF7A8A;
+    --card:#FFFFFF;
+    --line: rgba(23,24,26,0.14);
+    --muted:#6B6B63;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(circle at 1px 1px, rgba(23,24,26,0.06) 1px, transparent 0) 0 0/22px 22px,
+      var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+    min-height:100vh;
+    padding:28px 16px 60px;
+  }
+  .wrap{max-width:920px;margin:0 auto;}
+
+  header{margin-bottom:22px;}
+  .tag{
+    display:inline-block;
+    background:var(--yellow);
+    color:var(--ink);
+    font-size:11px;
+    font-weight:800;
+    letter-spacing:0.08em;
+    padding:4px 10px;
+    border-radius:3px;
+    transform:rotate(-2deg);
+    box-shadow:0 2px 0 rgba(0,0,0,0.15);
+    margin-bottom:10px;
+  }
+  h1{
+    font-size:clamp(26px,4.4vw,38px);
+    font-weight:800;
+    letter-spacing:-0.03em;
+    margin:0 0 8px;
+    transform:rotate(-0.4deg);
+  }
+  h1 span{color:var(--teal);}
+  header p{
+    color:var(--muted);
+    font-size:14.5px;
+    line-height:1.55;
+    margin:0;
+    max-width:560px;
+  }
+
+  .toolbar{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    align-items:center;
+    margin:20px 0 14px;
+    padding:10px;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:12px;
+    box-shadow:0 2px 0 var(--line);
+  }
+  button{
+    font-family:inherit;
+    font-size:13.5px;
+    font-weight:700;
+    border-radius:8px;
+    border:1.5px solid var(--ink);
+    background:var(--card);
+    color:var(--ink);
+    padding:9px 14px;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    transition:transform .08s ease, background .15s ease;
+  }
+  button:hover:not(:disabled){transform:translateY(-1px);}
+  button:active:not(:disabled){transform:translateY(0);}
+  button:disabled{opacity:0.35;cursor:not-allowed;}
+  button.primary{background:var(--teal);border-color:var(--teal-dark);color:#fff;}
+  button.primary:hover:not(:disabled){background:var(--teal-dark);}
+  button.on{background:var(--yellow);border-color:#a97b00;}
+  button.danger{border-color:#B23A48;color:#B23A48;}
+  button.danger:hover:not(:disabled){background:#FDEBEC;}
+  .spacer{flex:1;}
+  #fileInput{display:none;}
+
+  .status{
+    font-size:12.5px;
+    color:var(--muted);
+    padding:2px 4px;
+    min-height:16px;
+  }
+  .status.busy{color:var(--teal-dark);font-weight:700;}
+  .status.err{color:#B23A48;font-weight:700;}
+
+  .stage{
+    position:relative;
+    background:var(--card);
+    border:1.5px solid var(--ink);
+    border-radius:14px;
+    padding:14px;
+    box-shadow:5px 5px 0 var(--line);
+  }
+  .tape{
+    position:absolute;
+    width:70px;height:22px;
+    background:rgba(255,201,77,0.85);
+    border:1px solid rgba(0,0,0,0.08);
+    top:-12px;
+  }
+  .tape.l{left:24px; transform:rotate(-6deg);}
+  .tape.r{right:24px; transform:rotate(5deg);}
+
+  .canvasHolder{
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:220px;
+    background:repeating-linear-gradient(45deg, #FBFAF6, #FBFAF6 10px, #F3F0E8 10px, #F3F0E8 20px);
+    border-radius:8px;
+    overflow:hidden;
+  }
+  #stageCanvas{
+    max-width:100%;
+    height:auto;
+    display:block;
+    touch-action:none;
+    cursor:crosshair;
+  }
+  .empty{
+    text-align:center;
+    color:var(--muted);
+    padding:60px 24px;
+    cursor:pointer;
+  }
+  .empty .big{font-size:15px;font-weight:700;color:var(--ink);margin-bottom:4px;}
+  .empty .small{font-size:12.5px;}
+
+  .hint{
+    margin-top:12px;
+    font-size:12px;
+    color:var(--muted);
+    line-height:1.6;
+  }
+  .hint b{color:var(--ink);}
+
+  footer{
+    margin-top:26px;
+    font-size:11.5px;
+    color:var(--muted);
+    text-align:center;
+  }
+  .dz-active .canvasHolder{outline:3px dashed var(--teal); outline-offset:-3px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="tag">PRIVACY FIRST · 브라우저에서만 처리</div>
+    <h1>블로그/SNS 올리기 전, <span>얼굴</span> 가려드릴게요</h1>
+    <p>사진을 올리면 타인의 얼굴을 자동으로 찾아 블러 처리하고 귀여운 낙서 표정으로 덮어줘요. 원하는 부분만 직접 추가하거나 지울 수도 있어요. 모든 처리는 이 브라우저 안에서만 이뤄지고 서버로 전송되지 않아요.</p>
+  </header>
+
+  <div class="toolbar">
+    <button class="primary" id="btnUpload">📁 사진 업로드</button>
+    <button id="btnAddMode">➕ 영역 추가</button>
+    <button id="btnCycle" disabled>🔄 표정 바꾸기</button>
+    <button class="danger" id="btnDelete" disabled>🗑️ 선택 삭제</button>
+    <div class="spacer"></div>
+    <button class="primary" id="btnDownload" disabled>⬇️ 다운로드</button>
+    <input type="file" id="fileInput" accept="image/*">
+  </div>
+  <div class="status" id="status"></div>
+
+  <div class="stage" id="stage">
+    <div class="tape l"></div>
+    <div class="tape r"></div>
+    <div class="canvasHolder" id="canvasHolder">
+      <div class="empty" id="emptyState">
+        <div class="big">여기를 클릭하거나 사진을 끌어다 놓으세요</div>
+        <div class="small">JPG / PNG 지원 · 업로드 즉시 얼굴을 자동으로 인식합니다</div>
+      </div>
+      <canvas id="stageCanvas" style="display:none;"></canvas>
+    </div>
+  </div>
+
+  <div class="hint">
+    <b>사용법</b> — 업로드하면 자동으로 얼굴을 찾아 가려줘요. 놓친 얼굴이 있으면 <b>➕ 영역 추가</b>를 누른 뒤 얼굴 위를 드래그해서 타원을 그려주세요. 마스크를 클릭하면 선택되고, 오른쪽 위 <b>×</b>로 삭제, 왼쪽 위 <b>↻</b>로 표정을 바꿀 수 있어요. 드래그로 위치를 옮기고, 모서리를 끌어 크기를 조절하세요.
+  </div>
+
+  <footer>다운로드 이미지는 웹 업로드에 맞게 최대 1440px · JPG(품질 85%)로 자동 최적화됩니다.</footer>
+</div>
+
+<script>
+(function(){
+  const LONG_EDGE = 1440;
+  const EXPR_COUNT = 5;
+
+  const fileInput = document.getElementById('fileInput');
+  const btnUpload = document.getElementById('btnUpload');
+  const btnAddMode = document.getElementById('btnAddMode');
+  const btnCycle = document.getElementById('btnCycle');
+  const btnDelete = document.getElementById('btnDelete');
+  const btnDownload = document.getElementById('btnDownload');
+  const statusEl = document.getElementById('status');
+  const emptyState = document.getElementById('emptyState');
+  const canvasHolder = document.getElementById('canvasHolder');
+  const stage = document.getElementById('stage');
+  const canvas = document.getElementById('stageCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let offCanvas = document.createElement('canvas');
+  let offCtx = offCanvas.getContext('2d');
+
+  let masks = []; // {id,cx,cy,rx,ry,expr,selected}
+  let nextId = 1;
+  let mode = 'idle'; // idle | add
+  let drag = null;
+  let human = null, humanLoading = null;
+
+  function setStatus(msg, kind){
+    statusEl.textContent = msg || '';
+    statusEl.className = 'status' + (kind ? ' ' + kind : '');
+  }
+
+  // ---------- file upload ----------
+  btnUpload.addEventListener('click', () => fileInput.click());
+  emptyState.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => {
+    if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
+  });
+  ;['dragover','dragenter'].forEach(ev => stage.addEventListener(ev, e=>{e.preventDefault(); stage.classList.add('dz-active');}));
+  ;['dragleave','drop'].forEach(ev => stage.addEventListener(ev, e=>{e.preventDefault(); stage.classList.remove('dz-active');}));
+  stage.addEventListener('drop', e=>{
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) loadFile(f);
+  });
+
+  function loadFile(file){
+    if (!file.type.startsWith('image/')) { setStatus('이미지 파일만 업로드할 수 있어요.', 'err'); return; }
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let w = img.naturalWidth, h = img.naturalHeight;
+      const longEdge = Math.max(w, h);
+      if (longEdge > LONG_EDGE) {
+        const scale = LONG_EDGE / longEdge;
+        w = Math.round(w * scale); h = Math.round(h * scale);
+      }
+      offCanvas.width = w; offCanvas.height = h;
+      offCtx.clearRect(0,0,w,h);
+      offCtx.drawImage(img, 0, 0, w, h);
+
+      canvas.width = w; canvas.height = h;
+      emptyState.style.display = 'none';
+      canvas.style.display = 'block';
+      masks = [];
+      mode = 'idle';
+      btnAddMode.classList.remove('on');
+      updateButtons();
+      render();
+      btnDownload.disabled = false;
+      runAutoDetect();
+    };
+    img.onerror = () => setStatus('이미지를 불러오지 못했어요.', 'err');
+    img.src = url;
+  }
+
+  // ---------- auto face detection (Human.js) ----------
+  async function ensureHuman(){
+    if (human) return human;
+    if (humanLoading) return humanLoading;
+    humanLoading = (async () => {
+      const HumanCtor = (window.Human && (window.Human.Human || window.Human));
+      const h = new HumanCtor({
+        modelBasePath: 'https://vladmandic.github.io/human-models/models/',
+        backend: 'webgl',
+        debug: false,
+        face: {
+          enabled: true,
+          detector: { rotation: false, maxDetected: 20, minConfidence: 0.25, return: false },
+          mesh: { enabled: false },
+          iris: { enabled: false },
+          emotion: { enabled: false },
+          description: { enabled: false },
+          antispoof: { enabled: false },
+          liveness: { enabled: false }
+        },
+        body: { enabled: false },
+        hand: { enabled: false },
+        object: { enabled: false },
+        gesture: { enabled: false },
+        segmentation: { enabled: false }
+      });
+      await h.load();
+      human = h;
+      return h;
+    })();
+    return humanLoading;
+  }
+
+  async function runAutoDetect(){
+    setStatus('얼굴을 인식하는 중…', 'busy');
+    try {
+      const h = await withTimeout(ensureHuman(), 20000, '모델 로딩 시간 초과');
+      const result = await withTimeout(h.detect(offCanvas), 15000, '인식 시간 초과');
+      const faces = (result && result.face) || [];
+      let added = 0;
+      faces.forEach(f => {
+        const box = f.box; // [x,y,width,height]
+        if (!box) return;
+        const cx = box[0] + box[2] / 2;
+        const cy = box[1] + box[3] / 2 - box[3] * 0.06;
+        const rx = box[2] / 2 * 1.35;
+        const ry = box[3] / 2 * 1.55;
+        masks.push({ id: nextId++, cx, cy, rx, ry, expr: added % EXPR_COUNT, selected: false });
+        added++;
+      });
+      render();
+      if (added > 0) {
+        setStatus(`얼굴 ${added}명을 자동으로 가렸어요. 놓친 부분은 '영역 추가'로 직접 그려주세요.`);
+      } else {
+        setStatus('얼굴을 찾지 못했어요. "영역 추가"로 직접 가려주세요.');
+      }
+    } catch (err) {
+      console.warn('auto detect failed', err);
+      setStatus('자동 인식을 사용할 수 없어요(네트워크 제한 가능). "영역 추가"로 직접 가려주세요.', 'err');
+    }
+  }
+
+  function withTimeout(promise, ms, msg){
+    return Promise.race([
+      promise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))
+    ]);
+  }
+
+  // ---------- rendering ----------
+  function render(){
+    ctx.clearRect(0,0,canvas.width, canvas.height);
+    ctx.drawImage(offCanvas, 0, 0);
+    masks.forEach(m => drawMask(ctx, m, true));
+  }
+
+  function drawGlow(ctx, cx, cy, rx, ry){
+    const R = Math.max(rx, ry) * 1.18;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    grad.addColorStop(0, 'rgba(255,255,255,0.99)');
+    grad.addColorStop(0.72, 'rgba(255,255,255,0.96)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.save();
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx * 1.16, ry * 1.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const EXPRESSIONS = [drawHappy, drawWink, drawSurprised, drawLaugh, drawScrunch];
+
+  function drawMask(ctx, m, decorate){
+    drawGlow(ctx, m.cx, m.cy, m.rx, m.ry);
+    EXPRESSIONS[m.expr % EXPRESSIONS.length](ctx, m.cx, m.cy, m.rx, m.ry);
+    if (decorate && m.selected) drawSelectionUI(ctx, m);
+  }
+
+  function drawHappy(ctx,cx,cy,rx,ry){
+    const lw = Math.max(2, rx*0.07);
+    ctx.strokeStyle = '#17181A'; ctx.lineWidth = lw; ctx.lineCap='round'; ctx.lineJoin='round';
+    [-1,1].forEach(s=>{
+      const ex = cx + s*rx*0.36, ey = cy - ry*0.06;
+      ctx.beginPath();
+      ctx.moveTo(ex - rx*0.16, ey + ry*0.1);
+      ctx.quadraticCurveTo(ex, ey - ry*0.26, ex + rx*0.16, ey + ry*0.1);
+      ctx.stroke();
+    });
+    ctx.beginPath();
+    ctx.moveTo(cx - rx*0.26, cy + ry*0.34);
+    ctx.quadraticCurveTo(cx, cy + ry*0.6, cx + rx*0.26, cy + ry*0.34);
+    ctx.stroke();
+    blush(ctx,cx,cy,rx,ry);
+  }
+
+  function drawWink(ctx,cx,cy,rx,ry){
+    const lw = Math.max(2, rx*0.07);
+    ctx.strokeStyle = '#17181A'; ctx.lineWidth = lw; ctx.lineCap='round'; ctx.lineJoin='round';
+    const exL = cx - rx*0.36, exR = cx + rx*0.36, ey = cy - ry*0.06;
+    ctx.beginPath();
+    ctx.moveTo(exL - rx*0.16, ey + ry*0.1);
+    ctx.quadraticCurveTo(exL, ey - ry*0.26, exL + rx*0.16, ey + ry*0.1);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(exR - rx*0.15, ey);
+    ctx.quadraticCurveTo(exR, ey + ry*0.05, exR + rx*0.15, ey);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - rx*0.2, cy + ry*0.32);
+    ctx.quadraticCurveTo(cx + rx*0.08, cy + ry*0.55, cx + rx*0.3, cy + ry*0.22);
+    ctx.stroke();
+    blush(ctx,cx,cy,rx,ry);
+  }
+
+  function drawSurprised(ctx,cx,cy,rx,ry){
+    const lw = Math.max(2, rx*0.06);
+    ctx.strokeStyle = '#17181A'; ctx.fillStyle='#17181A'; ctx.lineWidth = lw;
+    [-1,1].forEach(s=>{
+      const ex = cx + s*rx*0.36, ey = cy - ry*0.06;
+      ctx.beginPath(); ctx.ellipse(ex, ey, rx*0.15, ry*0.19, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex, ey, rx*0.05, 0, Math.PI*2); ctx.fill();
+    });
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + ry*0.42, rx*0.11, ry*0.14, 0, 0, Math.PI*2);
+    ctx.stroke();
+  }
+
+  function drawLaugh(ctx,cx,cy,rx,ry){
+    const lw = Math.max(2, rx*0.07);
+    ctx.strokeStyle = '#17181A'; ctx.lineWidth = lw; ctx.lineCap='round';
+    [-1,1].forEach(s=>{
+      const ex = cx + s*rx*0.36, ey = cy - ry*0.08;
+      ctx.beginPath();
+      ctx.moveTo(ex - rx*0.17, ey + ry*0.12);
+      ctx.quadraticCurveTo(ex, ey - ry*0.3, ex + rx*0.17, ey + ry*0.12);
+      ctx.stroke();
+    });
+    ctx.beginPath();
+    ctx.moveTo(cx - rx*0.32, cy + ry*0.28);
+    ctx.quadraticCurveTo(cx, cy + ry*0.78, cx + rx*0.32, cy + ry*0.28);
+    ctx.closePath();
+    ctx.fillStyle = '#17181A';
+    ctx.fill();
+    blush(ctx,cx,cy,rx,ry);
+  }
+
+  function drawScrunch(ctx,cx,cy,rx,ry){
+    const lw = Math.max(2, rx*0.07);
+    ctx.strokeStyle = '#17181A'; ctx.lineWidth = lw; ctx.lineCap='round';
+    [-1,1].forEach(s=>{
+      const ex = cx + s*rx*0.36, ey = cy - ry*0.04;
+      ctx.beginPath();
+      ctx.moveTo(ex - s*rx*0.13, ey - ry*0.14);
+      ctx.lineTo(ex + s*rx*0.13, ey);
+      ctx.lineTo(ex - s*rx*0.13, ey + ry*0.14);
+      ctx.stroke();
+    });
+    ctx.beginPath();
+    ctx.moveTo(cx - rx*0.16, cy + ry*0.4);
+    ctx.lineTo(cx + rx*0.16, cy + ry*0.4);
+    ctx.stroke();
+    blush(ctx,cx,cy,rx,ry);
+  }
+
+  function blush(ctx,cx,cy,rx,ry){
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,122,138,0.5)';
+    [-1,1].forEach(s=>{
+      ctx.beginPath();
+      ctx.ellipse(cx + s*rx*0.58, cy + ry*0.18, rx*0.1, ry*0.07, 0, 0, Math.PI*2);
+      ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  // handle positions for selected mask
+  function handles(m){
+    return {
+      del: { x: m.cx + m.rx, y: m.cy - m.ry, r: 12 },
+      cyc: { x: m.cx - m.rx, y: m.cy - m.ry, r: 12 },
+      resize: { x: m.cx + m.rx*0.78, y: m.cy + m.ry*0.78, r: 10 }
+    };
+  }
+
+  function drawSelectionUI(ctx, m){
+    const h = handles(m);
+    ctx.save();
+    ctx.setLineDash([6,5]);
+    ctx.strokeStyle = '#0F6B5C';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(m.cx, m.cy, m.rx, m.ry, 0, 0, Math.PI*2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    drawIconBtn(ctx, h.del.x, h.del.y, h.del.r, '#B23A48', '×');
+    drawIconBtn(ctx, h.cyc.x, h.cyc.y, h.cyc.r, '#0F6B5C', '↻');
+
+    ctx.fillStyle = '#0F6B5C';
+    ctx.beginPath();
+    ctx.arc(h.resize.x, h.resize.y, h.resize.r*0.55, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawIconBtn(ctx, x, y, r, color, glyph){
+    ctx.save();
+    ctx.fillStyle = '#fff';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = 'bold ' + Math.round(r*1.3) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(glyph, x, y+1);
+    ctx.restore();
+  }
+
+  // ---------- pointer interaction ----------
+  function toCanvasPos(evt){
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return { x: (evt.clientX - rect.left) * scaleX, y: (evt.clientY - rect.top) * scaleY };
+  }
+
+  function selectedMask(){ return masks.find(m => m.selected); }
+
+  function hitEllipse(px, py, m){
+    const dx = (px - m.cx) / m.rx, dy = (py - m.cy) / m.ry;
+    return dx*dx + dy*dy <= 1;
+  }
+  function hitCircle(px, py, c){
+    const dx = px - c.x, dy = py - c.y;
+    return dx*dx + dy*dy <= c.r*c.r*2.2;
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    canvas.setPointerCapture(e.pointerId);
+    const pos = toCanvasPos(e);
+
+    if (mode === 'add') {
+      drag = { type: 'create', x0: pos.x, y0: pos.y, x1: pos.x, y1: pos.y };
+      return;
+    }
+
+    const sel = selectedMask();
+    if (sel) {
+      const h = handles(sel);
+      if (hitCircle(pos.x,pos.y,h.del)) { removeMask(sel.id); return; }
+      if (hitCircle(pos.x,pos.y,h.cyc)) { sel.expr = (sel.expr+1) % EXPR_COUNT; render(); return; }
+      if (hitCircle(pos.x,pos.y,h.resize)) { drag = {type:'resize', mask: sel}; return; }
+    }
+
+    let hit = null;
+    for (let i = masks.length - 1; i >= 0; i--) {
+      if (hitEllipse(pos.x, pos.y, masks[i])) { hit = masks[i]; break; }
+    }
+    masks.forEach(m => m.selected = false);
+    if (hit) {
+      hit.selected = true;
+      drag = { type: 'move', mask: hit, offX: pos.x - hit.cx, offY: pos.y - hit.cy };
+    } else {
+      drag = null;
+    }
+    updateButtons();
+    render();
+  });
+
+  canvas.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const pos = toCanvasPos(e);
+    if (drag.type === 'create') {
+      drag.x1 = pos.x; drag.y1 = pos.y;
+      render();
+      const cx = (drag.x0+drag.x1)/2, cy=(drag.y0+drag.y1)/2;
+      const rx = Math.abs(drag.x1-drag.x0)/2, ry = Math.abs(drag.y1-drag.y0)/2;
+      if (rx > 3 && ry > 3) drawMask(ctx, {cx,cy,rx,ry,expr:0}, false);
+    } else if (drag.type === 'move') {
+      drag.mask.cx = pos.x - drag.offX;
+      drag.mask.cy = pos.y - drag.offY;
+      render();
+    } else if (drag.type === 'resize') {
+      const m = drag.mask;
+      m.rx = Math.max(10, Math.abs(pos.x - m.cx));
+      m.ry = Math.max(10, Math.abs(pos.y - m.cy));
+      render();
+    }
+  });
+
+  canvas.addEventListener('pointerup', e => {
+    if (drag && drag.type === 'create') {
+      const cx = (drag.x0+drag.x1)/2, cy=(drag.y0+drag.y1)/2;
+      const rx = Math.abs(drag.x1-drag.x0)/2, ry = Math.abs(drag.y1-drag.y0)/2;
+      if (rx > 8 && ry > 8) {
+        masks.forEach(m=>m.selected=false);
+        masks.push({ id: nextId++, cx, cy, rx, ry, expr: masks.length % EXPR_COUNT, selected: true });
+        updateButtons();
+      }
+      render();
+    }
+    drag = null;
+  });
+
+  function removeMask(id){
+    masks = masks.filter(m => m.id !== id);
+    updateButtons();
+    render();
+  }
+
+  btnAddMode.addEventListener('click', () => {
+    mode = (mode === 'add') ? 'idle' : 'add';
+    btnAddMode.classList.toggle('on', mode === 'add');
+    masks.forEach(m=>m.selected=false);
+    updateButtons();
+    render();
+    setStatus(mode === 'add' ? '캔버스를 드래그해서 가릴 영역을 그려주세요.' : '');
+  });
+
+  btnDelete.addEventListener('click', () => {
+    const sel = selectedMask();
+    if (sel) removeMask(sel.id);
+  });
+
+  btnCycle.addEventListener('click', () => {
+    const sel = selectedMask();
+    if (sel) { sel.expr = (sel.expr+1) % EXPR_COUNT; render(); }
+  });
+
+  function updateButtons(){
+    const sel = selectedMask();
+    btnDelete.disabled = !sel;
+    btnCycle.disabled = !sel;
+  }
+
+  // ---------- download (web-optimized JPEG) ----------
+  btnDownload.addEventListener('click', () => {
+    const out = document.createElement('canvas');
+    out.width = canvas.width; out.height = canvas.height;
+    const octx = out.getContext('2d');
+    octx.drawImage(offCanvas, 0, 0);
+    masks.forEach(m => drawMask(octx, m, false));
+    out.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'masked-photo.jpg';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }, 'image/jpeg', 0.85);
+  });
+
+})();
+</script>
+</body>
+</html>
