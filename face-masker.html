@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>얼굴 가리개 · Face Cover</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/human/3.3.6/human.js"></script>
 <style>
   :root{
     --bg:#F6F3EC;
@@ -173,14 +172,15 @@
   <header>
     <div class="tag">PRIVACY FIRST · 브라우저에서만 처리</div>
     <h1>블로그/SNS 올리기 전, <span>얼굴</span> 가려드릴게요</h1>
-    <p>사진을 올리면 타인의 얼굴을 자동으로 찾아 블러 처리하고 귀여운 낙서 표정으로 덮어줘요. 원하는 부분만 직접 추가하거나 지울 수도 있어요. 모든 처리는 이 브라우저 안에서만 이뤄지고 서버로 전송되지 않아요.</p>
+    <p>사진을 올린 뒤 가리고 싶은 얼굴 위를 직접 드래그하면, 그 자리에 블러와 귀여운 낙서 표정이 씌워져요. 위치와 크기를 자유롭게 조절할 수 있어요. 모든 처리는 이 브라우저 안에서만 이뤄지고 서버로 전송되지 않아요.</p>
   </header>
 
   <div class="toolbar">
     <button class="primary" id="btnUpload">📁 사진 업로드</button>
-    <button id="btnAddMode">➕ 영역 추가</button>
+    <button id="btnAddMode" disabled>➕ 영역 추가</button>
     <button id="btnCycle" disabled>🔄 표정 바꾸기</button>
     <button class="danger" id="btnDelete" disabled>🗑️ 선택 삭제</button>
+    <button id="btnReset" disabled>↺ 초기화</button>
     <div class="spacer"></div>
     <button class="primary" id="btnDownload" disabled>⬇️ 다운로드</button>
     <input type="file" id="fileInput" accept="image/*">
@@ -193,17 +193,17 @@
     <div class="canvasHolder" id="canvasHolder">
       <div class="empty" id="emptyState">
         <div class="big">여기를 클릭하거나 사진을 끌어다 놓으세요</div>
-        <div class="small">JPG / PNG 지원 · 업로드 즉시 얼굴을 자동으로 인식합니다</div>
+        <div class="small">JPG / PNG 지원 · 업로드 후 가리고 싶은 얼굴을 직접 드래그해서 표시하세요</div>
       </div>
       <canvas id="stageCanvas" style="display:none;"></canvas>
     </div>
   </div>
 
   <div class="hint">
-    <b>사용법</b> — 업로드하면 자동으로 얼굴을 찾아 가려줘요. 놓친 얼굴이 있으면 <b>➕ 영역 추가</b>를 누른 뒤 얼굴 위를 드래그해서 타원을 그려주세요. 마스크를 클릭하면 선택되고, 오른쪽 위 <b>×</b>로 삭제, 왼쪽 위 <b>↻</b>로 표정을 바꿀 수 있어요. 드래그로 위치를 옮기고, 모서리를 끌어 크기를 조절하세요.
+    <b>사용법</b> — 사진을 올린 뒤 <b>➕ 영역 추가</b>를 누르고, 가리고 싶은 얼굴 위를 드래그해서 타원을 그려주세요. 마스크를 클릭하면 선택되고, 오른쪽 위 <b>×</b>로 삭제, 왼쪽 위 <b>↻</b>로 표정을 바꿀 수 있어요. 안쪽을 드래그하면 위치 이동, 오른쪽 아래 점을 끌면 크기 조절이 돼요. 처음부터 다시 하려면 <b>↺ 초기화</b>를 눌러주세요.
   </div>
 
-  <footer>다운로드 이미지는 웹 업로드에 맞게 최대 1440px · JPG(품질 85%)로 자동 최적화됩니다.</footer>
+  <footer>다운로드 이미지는 웹 업로드에 맞게 최대 1440px · JPG(품질 85%)로 자동 최적화됩니다. 처리는 모두 이 브라우저 안에서만 이뤄집니다.</footer>
 </div>
 
 <script>
@@ -217,6 +217,7 @@
   const btnCycle = document.getElementById('btnCycle');
   const btnDelete = document.getElementById('btnDelete');
   const btnDownload = document.getElementById('btnDownload');
+  const btnReset = document.getElementById('btnReset');
   const statusEl = document.getElementById('status');
   const emptyState = document.getElementById('emptyState');
   const canvasHolder = document.getElementById('canvasHolder');
@@ -231,7 +232,6 @@
   let nextId = 1;
   let mode = 'idle'; // idle | add
   let drag = null;
-  let human = null, humanLoading = null;
 
   function setStatus(msg, kind){
     statusEl.textContent = msg || '';
@@ -273,83 +273,35 @@
       masks = [];
       mode = 'idle';
       btnAddMode.classList.remove('on');
+      btnAddMode.disabled = false;
+      btnReset.disabled = false;
       updateButtons();
       render();
       btnDownload.disabled = false;
-      runAutoDetect();
+      setStatus('➕ 영역 추가를 누르고, 가리고 싶은 얼굴 위를 드래그해서 표시해주세요.');
     };
     img.onerror = () => setStatus('이미지를 불러오지 못했어요.', 'err');
     img.src = url;
   }
 
-  // ---------- auto face detection (Human.js) ----------
-  async function ensureHuman(){
-    if (human) return human;
-    if (humanLoading) return humanLoading;
-    humanLoading = (async () => {
-      const HumanCtor = (window.Human && (window.Human.Human || window.Human));
-      const h = new HumanCtor({
-        modelBasePath: 'https://vladmandic.github.io/human-models/models/',
-        backend: 'webgl',
-        debug: false,
-        face: {
-          enabled: true,
-          detector: { rotation: false, maxDetected: 20, minConfidence: 0.25, return: false },
-          mesh: { enabled: false },
-          iris: { enabled: false },
-          emotion: { enabled: false },
-          description: { enabled: false },
-          antispoof: { enabled: false },
-          liveness: { enabled: false }
-        },
-        body: { enabled: false },
-        hand: { enabled: false },
-        object: { enabled: false },
-        gesture: { enabled: false },
-        segmentation: { enabled: false }
-      });
-      await h.load();
-      human = h;
-      return h;
-    })();
-    return humanLoading;
+  // ---------- reset to initial screen ----------
+  function resetAll(){
+    masks = [];
+    mode = 'idle';
+    drag = null;
+    btnAddMode.classList.remove('on');
+    btnAddMode.disabled = true;
+    btnDownload.disabled = true;
+    btnReset.disabled = true;
+    updateButtons();
+    canvas.style.display = 'none';
+    canvas.width = 0; canvas.height = 0;
+    offCanvas.width = 0; offCanvas.height = 0;
+    emptyState.style.display = '';
+    fileInput.value = '';
+    setStatus('');
   }
-
-  async function runAutoDetect(){
-    setStatus('얼굴을 인식하는 중…', 'busy');
-    try {
-      const h = await withTimeout(ensureHuman(), 20000, '모델 로딩 시간 초과');
-      const result = await withTimeout(h.detect(offCanvas), 15000, '인식 시간 초과');
-      const faces = (result && result.face) || [];
-      let added = 0;
-      faces.forEach(f => {
-        const box = f.box; // [x,y,width,height]
-        if (!box) return;
-        const cx = box[0] + box[2] / 2;
-        const cy = box[1] + box[3] / 2 - box[3] * 0.06;
-        const rx = box[2] / 2 * 1.35;
-        const ry = box[3] / 2 * 1.55;
-        masks.push({ id: nextId++, cx, cy, rx, ry, expr: added % EXPR_COUNT, selected: false });
-        added++;
-      });
-      render();
-      if (added > 0) {
-        setStatus(`얼굴 ${added}명을 자동으로 가렸어요. 놓친 부분은 '영역 추가'로 직접 그려주세요.`);
-      } else {
-        setStatus('얼굴을 찾지 못했어요. "영역 추가"로 직접 가려주세요.');
-      }
-    } catch (err) {
-      console.warn('auto detect failed', err);
-      setStatus('자동 인식을 사용할 수 없어요(네트워크 제한 가능). "영역 추가"로 직접 가려주세요.', 'err');
-    }
-  }
-
-  function withTimeout(promise, ms, msg){
-    return Promise.race([
-      promise,
-      new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))
-    ]);
-  }
+  btnReset.addEventListener('click', resetAll);
 
   // ---------- rendering ----------
   function render(){
