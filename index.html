@@ -141,6 +141,41 @@
     touch-action:none;
     cursor:crosshair;
   }
+  .ctrlLayer{
+    position:absolute;
+    left:0; top:0; right:0; bottom:0;
+    pointer-events:none;
+    z-index:5;
+  }
+  .ctrlBtn, .ctrlHandle{
+    position:absolute;
+    display:none;
+    pointer-events:auto;
+    align-items:center;
+    justify-content:center;
+    border-radius:50%;
+    background:#fff;
+    cursor:pointer;
+    user-select:none;
+    touch-action:none;
+    box-shadow:0 2px 4px rgba(0,0,0,0.25);
+    box-sizing:border-box;
+    padding:0;
+  }
+  .ctrlBtn{
+    width:40px; height:40px;
+    font-size:20px;
+    font-weight:800;
+    line-height:1;
+    border:2.5px solid;
+  }
+  .ctrlBtn.del{ border-color:#B23A48; color:#B23A48; }
+  .ctrlBtn.cyc{ border-color:#0F6B5C; color:#0F6B5C; }
+  .ctrlHandle{
+    width:30px; height:30px;
+    border:3px solid #fff;
+    background:#0F6B5C;
+  }
   .empty{
     text-align:center;
     color:var(--muted);
@@ -196,6 +231,11 @@
         <div class="small">JPG / PNG 지원 · 업로드 후 가리고 싶은 얼굴을 직접 드래그해서 표시하세요</div>
       </div>
       <canvas id="stageCanvas" style="display:none;"></canvas>
+      <div class="ctrlLayer" id="ctrlLayer">
+        <button type="button" class="ctrlBtn del" id="ctrlDel" title="삭제">×</button>
+        <button type="button" class="ctrlBtn cyc" id="ctrlCyc" title="표정 바꾸기">↻</button>
+        <div class="ctrlHandle" id="ctrlResize" title="크기 조절"></div>
+      </div>
     </div>
   </div>
 
@@ -224,6 +264,10 @@
   const stage = document.getElementById('stage');
   const canvas = document.getElementById('stageCanvas');
   const ctx = canvas.getContext('2d');
+  const ctrlLayer = document.getElementById('ctrlLayer');
+  const ctrlDel = document.getElementById('ctrlDel');
+  const ctrlCyc = document.getElementById('ctrlCyc');
+  const ctrlResize = document.getElementById('ctrlResize');
 
   let offCanvas = document.createElement('canvas');
   let offCtx = offCanvas.getContext('2d');
@@ -277,6 +321,7 @@
       btnReset.disabled = false;
       updateButtons();
       render();
+      syncControls();
       btnDownload.disabled = false;
       setStatus('➕ 영역 추가를 누르고, 가리고 싶은 얼굴 위를 드래그해서 표시해주세요.');
     };
@@ -300,6 +345,7 @@
     emptyState.style.display = '';
     fileInput.value = '';
     setStatus('');
+    syncControls();
   }
   btnReset.addEventListener('click', resetAll);
 
@@ -429,17 +475,16 @@
     ctx.restore();
   }
 
-  // handle positions for selected mask
+  // handle positions for selected mask (used only to position the DOM controls)
   function handles(m){
     return {
-      del: { x: m.cx + m.rx, y: m.cy - m.ry, r: 12 },
-      cyc: { x: m.cx - m.rx, y: m.cy - m.ry, r: 12 },
-      resize: { x: m.cx + m.rx*0.78, y: m.cy + m.ry*0.78, r: 10 }
+      del: { x: m.cx + m.rx, y: m.cy - m.ry },
+      cyc: { x: m.cx - m.rx, y: m.cy - m.ry },
+      resize: { x: m.cx + m.rx*0.78, y: m.cy + m.ry*0.78 }
     };
   }
 
   function drawSelectionUI(ctx, m){
-    const h = handles(m);
     ctx.save();
     ctx.setLineDash([6,5]);
     ctx.strokeStyle = '#0F6B5C';
@@ -448,30 +493,67 @@
     ctx.ellipse(m.cx, m.cy, m.rx, m.ry, 0, 0, Math.PI*2);
     ctx.stroke();
     ctx.setLineDash([]);
-
-    drawIconBtn(ctx, h.del.x, h.del.y, h.del.r, '#B23A48', '×');
-    drawIconBtn(ctx, h.cyc.x, h.cyc.y, h.cyc.r, '#0F6B5C', '↻');
-
-    ctx.fillStyle = '#0F6B5C';
-    ctx.beginPath();
-    ctx.arc(h.resize.x, h.resize.y, h.resize.r*0.55, 0, Math.PI*2);
-    ctx.fill();
     ctx.restore();
   }
 
-  function drawIconBtn(ctx, x, y, r, color, glyph){
-    ctx.save();
-    ctx.fillStyle = '#fff';
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.font = 'bold ' + Math.round(r*1.3) + 'px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(glyph, x, y+1);
-    ctx.restore();
+  // ---------- DOM control overlay (touch-friendly, resolution independent) ----------
+  function placeCtrl(el, x, y){
+    el.style.display = 'flex';
+    el.style.left = x + 'px';
+    el.style.top = y + 'px';
+    el.style.transform = 'translate(-50%,-50%)';
   }
+
+  function syncControls(){
+    const sel = selectedMask();
+    if (!sel || canvas.style.display === 'none') {
+      ctrlDel.style.display = 'none';
+      ctrlCyc.style.display = 'none';
+      ctrlResize.style.display = 'none';
+      return;
+    }
+    const canvasRect = canvas.getBoundingClientRect();
+    const holderRect = canvasHolder.getBoundingClientRect();
+    const scaleX = canvasRect.width / canvas.width;
+    const scaleY = canvasRect.height / canvas.height;
+    const offX = canvasRect.left - holderRect.left;
+    const offY = canvasRect.top - holderRect.top;
+    const h = handles(sel);
+    placeCtrl(ctrlDel, offX + h.del.x * scaleX, offY + h.del.y * scaleY);
+    placeCtrl(ctrlCyc, offX + h.cyc.x * scaleX, offY + h.cyc.y * scaleY);
+    placeCtrl(ctrlResize, offX + h.resize.x * scaleX, offY + h.resize.y * scaleY);
+  }
+
+  ctrlDel.addEventListener('click', e => {
+    e.stopPropagation();
+    const sel = selectedMask();
+    if (sel) removeMask(sel.id);
+  });
+  ctrlCyc.addEventListener('click', e => {
+    e.stopPropagation();
+    const sel = selectedMask();
+    if (sel) { sel.expr = (sel.expr+1) % EXPR_COUNT; render(); }
+  });
+  ctrlResize.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    const sel = selectedMask();
+    if (!sel) return;
+    ctrlResize.setPointerCapture(e.pointerId);
+    drag = { type: 'resize', mask: sel };
+  });
+  ctrlResize.addEventListener('pointermove', e => {
+    if (!drag || drag.type !== 'resize') return;
+    const pos = toCanvasPos(e);
+    const m = drag.mask;
+    m.rx = Math.max(10, Math.abs(pos.x - m.cx));
+    m.ry = Math.max(10, Math.abs(pos.y - m.cy));
+    render();
+    syncControls();
+  });
+  ctrlResize.addEventListener('pointerup', () => { drag = null; });
+  ctrlResize.addEventListener('pointercancel', () => { drag = null; });
+  window.addEventListener('resize', syncControls);
+  window.addEventListener('orientationchange', syncControls);
 
   // ---------- pointer interaction ----------
   function toCanvasPos(evt){
@@ -487,10 +569,6 @@
     const dx = (px - m.cx) / m.rx, dy = (py - m.cy) / m.ry;
     return dx*dx + dy*dy <= 1;
   }
-  function hitCircle(px, py, c){
-    const dx = px - c.x, dy = py - c.y;
-    return dx*dx + dy*dy <= c.r*c.r*2.2;
-  }
 
   canvas.addEventListener('pointerdown', e => {
     canvas.setPointerCapture(e.pointerId);
@@ -499,14 +577,6 @@
     if (mode === 'add') {
       drag = { type: 'create', x0: pos.x, y0: pos.y, x1: pos.x, y1: pos.y };
       return;
-    }
-
-    const sel = selectedMask();
-    if (sel) {
-      const h = handles(sel);
-      if (hitCircle(pos.x,pos.y,h.del)) { removeMask(sel.id); return; }
-      if (hitCircle(pos.x,pos.y,h.cyc)) { sel.expr = (sel.expr+1) % EXPR_COUNT; render(); return; }
-      if (hitCircle(pos.x,pos.y,h.resize)) { drag = {type:'resize', mask: sel}; return; }
     }
 
     let hit = null;
@@ -522,6 +592,7 @@
     }
     updateButtons();
     render();
+    syncControls();
   });
 
   canvas.addEventListener('pointermove', e => {
@@ -537,11 +608,7 @@
       drag.mask.cx = pos.x - drag.offX;
       drag.mask.cy = pos.y - drag.offY;
       render();
-    } else if (drag.type === 'resize') {
-      const m = drag.mask;
-      m.rx = Math.max(10, Math.abs(pos.x - m.cx));
-      m.ry = Math.max(10, Math.abs(pos.y - m.cy));
-      render();
+      syncControls();
     }
   });
 
@@ -555,6 +622,7 @@
         updateButtons();
       }
       render();
+      syncControls();
     }
     drag = null;
   });
@@ -563,6 +631,7 @@
     masks = masks.filter(m => m.id !== id);
     updateButtons();
     render();
+    syncControls();
   }
 
   btnAddMode.addEventListener('click', () => {
@@ -571,6 +640,7 @@
     masks.forEach(m=>m.selected=false);
     updateButtons();
     render();
+    syncControls();
     setStatus(mode === 'add' ? '캔버스를 드래그해서 가릴 영역을 그려주세요.' : '');
   });
 
